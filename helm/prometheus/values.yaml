@@ -1,0 +1,47 @@
+# Prometheus Stack Helm Values — Study Notes
+#
+# Learning: kube-prometheus-stack bundles Prometheus, Alertmanager,
+# Grafana, and a bunch of useful dashboards and recording rules.
+# Much easier than managing each component separately.
+#
+# Key decisions:
+# - 15d retention in-cluster, older data in BigQuery via metric export
+# - AlertManager routes: P1 → PagerDuty, warnings → Slack
+# - Group alerts to avoid notification storms during incidents
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: standard-rwo
+          resources:
+            requests:
+              storage: 50Gi
+
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: [alertname, cluster, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 12h
+      receiver: pagerduty
+      routes:
+        - matchers: [severity =~ "warning"]
+          receiver: slack
+    receivers:
+      - name: pagerduty
+        pagerduty_configs:
+          - routing_key: "REPLACE_WITH_YOUR_KEY"
+      - name: slack
+        slack_configs:
+          - api_url: "REPLACE_WITH_YOUR_WEBHOOK"
+            channel: '#alerts'
+
+grafana:
+  enabled: true
+  adminPassword: "REPLACE_BEFORE_RUNNING"  # use a secret manager in real deployments
